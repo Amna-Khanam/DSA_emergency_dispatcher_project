@@ -1,0 +1,326 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AegisPulse — Karachi Emergency Dispatch & Routing OS</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <style>
+    :root {
+      --bg: #0b1120;
+      --panel: #111827;
+      --card: #1e293b;
+      --border: #334155;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --green: #22c55e;
+      --red: #ef4444;
+      --amber: #f59e0b;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', system-ui, sans-serif; }
+    body { background: var(--bg); color: var(--text); display: flex; height: 100vh; overflow: hidden; }
+
+    /* Sidebar Controls */
+    .sidebar {
+      width: 390px;
+      background: var(--panel);
+      border-right: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      padding: 16px;
+      gap: 12px;
+      overflow-y: auto;
+    }
+    .brand { display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid var(--border); padding-bottom: 10px; }
+    .brand h1 { font-size: 1.25rem; color: var(--accent); letter-spacing: 0.5px; }
+    .badge { background: rgba(34, 197, 94, 0.15); color: var(--green); border: 1px solid var(--green); font-size: 0.72rem; padding: 2px 8px; border-radius: 999px; font-weight: 600; }
+
+    .card { background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 12px; }
+    .card h2 { font-size: 0.85rem; text-transform: uppercase; letter-spacing: 0.8px; color: var(--muted); margin-bottom: 8px; }
+
+    .metrics-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .metric-box { background: rgba(15, 23, 42, 0.7); padding: 8px 10px; border-radius: 6px; border: 1px solid #263244; }
+    .metric-val { font-size: 1.05rem; font-weight: 700; color: var(--accent); }
+    .metric-lbl { font-size: 0.72rem; color: var(--muted); }
+
+    label { display: block; font-size: 0.78rem; color: var(--muted); margin: 6px 0 4px; }
+    select, input {
+      width: 100%; padding: 8px 10px; border-radius: 6px; border: 1px solid var(--border);
+      background: #0f172a; color: var(--text); font-size: 0.85rem;
+    }
+    .btn-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px; }
+    button {
+      padding: 9px 12px; border: none; border-radius: 6px; font-weight: 600; font-size: 0.82rem;
+      cursor: pointer; transition: 0.15s ease;
+    }
+    .btn-primary { background: var(--accent); color: #082f49; }
+    .btn-primary:hover { filter: brightness(1.1); }
+    .btn-danger { background: var(--red); color: #fff; }
+    .btn-danger:hover { filter: brightness(1.1); }
+    .btn-warn { background: var(--amber); color: #1c1917; }
+    .btn-ghost { background: #334155; color: var(--text); }
+
+    .unit-item {
+      display: flex; justify-content: space-between; align-items: center;
+      padding: 7px 8px; border-radius: 6px; background: rgba(15, 23, 42, 0.65);
+      margin-bottom: 6px; font-size: 0.8rem; border-left: 3px solid var(--green);
+    }
+    .unit-item.dispatched { border-left-color: var(--amber); }
+    .unit-item.arrived { border-left-color: var(--accent); }
+
+    .log-box {
+      background: #090d16; border: 1px solid #1e293b; border-radius: 6px; padding: 8px 10px;
+      font-family: Consolas, monospace; font-size: 0.78rem; color: #cbd5e1; line-height: 1.4;
+    }
+
+    /* Map Container */
+    .map-wrap { flex: 1; position: relative; }
+    #map { width: 100%; height: 100%; z-index: 1; }
+    .legend {
+      position: absolute; bottom: 20px; right: 20px; z-index: 999;
+      background: rgba(17, 24, 39, 0.92); border: 1px solid var(--border);
+      padding: 10px 14px; border-radius: 8px; font-size: 0.78rem; line-height: 1.6;
+    }
+    .dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; }
+    hello my name aliashraf 
+  </style>
+</head>
+<body>
+  <div class="sidebar">
+    <div class="brand">
+      <h1>AEGISPULSE OS</h1>
+      <span class="badge">C++17 ENGINE LIVE</span>
+    </div>
+
+    <div class="card">
+      <h2>Data Structures Telemetry</h2>
+      <div class="metrics-grid">
+        <div class="metric-box">
+          <div class="metric-val" id="m-nodes">15</div>
+          <div class="metric-lbl">Graph Nodes (AdjList)</div>
+        </div>
+        <div class="metric-box">
+          <div class="metric-val" id="m-quads">--</div>
+          <div class="metric-lbl">Quadtree Quadrants</div>
+        </div>
+        <div class="metric-box">
+          <div class="metric-val" id="m-dist">--</div>
+          <div class="metric-lbl">A* Route Distance</div>
+        </div>
+        <div class="metric-box">
+          <div class="metric-val" id="m-time">--</div>
+          <div class="metric-lbl">A* Compute Latency</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>1. Emergency Dispatch (Quadtree + A*)</h2>
+      <label>Incident Location (or Click Anywhere on Map)</label>
+      <select id="incident-select">
+        <option value="24.8555,67.0265">Saddar Empress Market (24.8555, 67.0265)</option>
+        <option value="24.8712,67.0245">Numaish Chowrangi (24.8712, 67.0245)</option>
+        <option value="24.8812,67.0410">Gurumandir Chowrangi (24.8812, 67.0410)</option>
+        <option value="24.8660,67.0770">Karsaz Shahrah-e-Faisal (24.8660, 67.0770)</option>
+        <option value="24.9180,67.0971">NIPA Chowrangi Gulshan (24.9180, 67.0971)</option>
+        <option value="24.8138,67.0300">Teen Talwar Clifton (24.8138, 67.0300)</option>
+      </select>
+
+      <label>Target Trauma Hospital</label>
+      <select id="hospital-select">
+        <option value="2">Aga Khan University Hospital (ID: 2)</option>
+        <option value="1">Civil Hospital Karachi (ID: 1)</option>
+        <option value="3">JPMC Hospital (ID: 3)</option>
+        <option value="11">Abbasi Shaheed Hospital (ID: 11)</option>
+        <option value="12">Ziauddin Hospital Clifton (ID: 12)</option>
+      </select>
+
+      <div class="btn-row">
+        <button class="btn-primary" onclick="triggerDispatch()">Dispatch Nearest Unit</button>
+        <button class="btn-ghost" onclick="runQuadtreeScan()">3km Quadtree Scan</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>2. Monsoon Flood & Blockade Simulation</h2>
+      <label>Select Karachi Road Corridor</label>
+      <select id="road-select">
+        <option value="6,9">Gurumandir <-> Hasan Square (University Rd)</option>
+        <option value="5,4">Saddar <-> Numaish (M.A. Jinnah Rd)</option>
+        <option value="3,8">JPMC <-> Karsaz (Shahrah-e-Faisal)</option>
+        <option value="8,2">Karsaz <-> Aga Khan Hospital</option>
+        <option value="9,2">Hasan Square <-> Aga Khan Hospital</option>
+      </select>
+      <div class="btn-row">
+        <button class="btn-danger" onclick="toggleBlockade(1)">Flood / Block Road</button>
+        <button class="btn-warn" onclick="resetSystem()">Clear All & Reset</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>3. Live Responder Fleet (Hash Table)</h2>
+      <div id="fleet-list">Loading fleet...</div>
+    </div>
+
+    <div class="log-box" id="status-log">Initializing AegisPulse C++ Backend...</div>
+  </div>
+
+  <div class="map-wrap">
+    <div id="map"></div>
+    <div class="legend">
+      <div><span class="dot" style="background:#ef4444;"></span>Hospital Trauma Center</div>
+      <div><span class="dot" style="background:#38bdf8;"></span>Road Intersection Node</div>
+      <div><span class="dot" style="background:#22c55e;"></span>Active Responder Unit</div>
+      <div><span class="dot" style="background:#f59e0b;"></span>Active A* Dispatch Path</div>
+      <div><span class="dot" style="background:#dc2626;"></span>Flooded / Blocked Road (Dashed)</div>
+    </div>
+  </div>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script>
+const map = L.map('map').setView([24.8750, 67.0500], 13);
+    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      attribution: '&copy; OpenStreetMap contributors',
+      maxZoom: 19
+    }).addTo(map);
+
+    let layerGroup = L.layerGroup().addTo(map);
+    let incidentMarker = null;
+    let quadCircle = null;
+
+    // Allow clicking directly on map to place an emergency incident
+    map.on('click', async (e) => {
+      const lat = e.latlng.lat.toFixed(4);
+      const lng = e.latlng.lng.toFixed(4);
+      const sel = document.getElementById('incident-select');
+      const opt = document.createElement('option');
+      opt.value = `${lat},${lng}`;
+      opt.text = `Custom Map Pin (${lat}, ${lng})`;
+      sel.add(opt, 0);
+      sel.selectedIndex = 0;
+
+      if (incidentMarker) map.removeLayer(incidentMarker);
+      incidentMarker = L.marker([lat, lng]).addTo(map).bindPopup(`Emergency Site (${lat}, ${lng})`).openPopup();
+      await runQuadtreeScan();
+    });
+
+    async function refreshState() {
+      try {
+        const res = await fetch('/api/state');
+        const data = await res.json();
+
+        document.getElementById('m-nodes').innerText = data.metrics.nodeCount;
+        document.getElementById('m-quads').innerText = data.metrics.quadtreeQuadrants;
+        document.getElementById('m-dist').innerText = Math.round(data.metrics.lastDistanceMeters) + ' m';
+        document.getElementById('m-time').innerText = data.metrics.lastComputeMicros.toFixed(1) + ' µs';
+        document.getElementById('status-log').innerText = data.metrics.summary;
+
+        // Render Fleet List
+        const fleetDiv = document.getElementById('fleet-list');
+        fleetDiv.innerHTML = '';
+        data.units.forEach(u => {
+          const cls = u.status === 'DISPATCHED' ? 'dispatched' : (u.status === 'ARRIVED' ? 'arrived' : '');
+          fleetDiv.innerHTML += `
+            <div class="unit-item ${cls}">
+              <div><strong>${u.callsign}</strong><br><span style="color:#94a3b8">${u.mode} • ${u.speedMps} m/s</span></div>
+              <span style="font-weight:700">${u.status}</span>
+            </div>`;
+        });
+
+        // Redraw Map Layers
+        layerGroup.clearLayers();
+        const nodeMap = {};
+        data.nodes.forEach(n => nodeMap[n.id] = n);
+
+        // Draw Road Edges
+        data.edges.forEach(e => {
+          const n1 = nodeMap[e.from], n2 = nodeMap[e.to];
+          if (!n1 || !n2) return;
+          const line = L.polyline([[n1.lat, n1.lng], [n2.lat, n2.lng]], {
+            color: e.blocked ? '#ef4444' : '#475569',
+            weight: e.blocked ? 5 : 3,
+            dashArray: e.blocked ? '8, 8' : null,
+            opacity: 0.85
+          });
+          line.bindTooltip(e.blocked ? 'BLOCKED (FLOODED)' : `Road ${e.from}-${e.to}: ${Math.round(e.distance)}m`);
+          line.addTo(layerGroup);
+        });
+
+        // Draw Active A* Route Highlight
+        if (data.metrics.lastPath && data.metrics.lastPath.length > 1) {
+          const latlngs = data.metrics.lastPath.map(id => [nodeMap[id].lat, nodeMap[id].lng]);
+          L.polyline(latlngs, { color: '#f59e0b', weight: 6, opacity: 0.9 }).addTo(layerGroup);
+        }
+
+        // Draw Nodes (Hospitals vs Intersections)
+        data.nodes.forEach(n => {
+          const isHosp = n.type === 'HOSPITAL';
+          L.circleMarker([n.lat, n.lng], {
+            radius: isHosp ? 9 : 6,
+            fillColor: isHosp ? '#ef4444' : '#38bdf8',
+            color: '#0f172a',
+            weight: 2,
+            fillOpacity: 1
+          }).bindPopup(`<strong>[${n.id}] ${n.name}</strong><br>Type: ${n.type}`).addTo(layerGroup);
+        });
+
+        // Draw Live Responder Units
+        data.units.forEach(u => {
+          L.circleMarker([u.lat, u.lng], {
+            radius: 8,
+            fillColor: u.mode === 'AIR' ? '#c084fc' : '#22c55e',
+            color: '#ffffff',
+            weight: 2,
+            fillOpacity: 1
+          }).bindPopup(`<strong>${u.callsign}</strong><br>Status: ${u.status}`).addTo(layerGroup);
+        });
+      } catch (err) {
+        console.error(err);
+      }
+    }
+
+    async function triggerDispatch() {
+      const [lat, lng] = document.getElementById('incident-select').value.split(',');
+      const hospitalId = document.getElementById('hospital-select').value;
+      await fetch(`/api/dispatch?lat=${lat}&lng=${lng}&hospitalId=${hospitalId}`);
+      await refreshState();
+    }
+
+    async function runQuadtreeScan() {
+      const [lat, lng] = document.getElementById('incident-select').value.split(',');
+      const res = await fetch(`/api/quadtree?lat=${lat}&lng=${lng}&radius=3000`);
+      const data = await res.json();
+      if (quadCircle) map.removeLayer(quadCircle);
+      quadCircle = L.circle([parseFloat(lat), parseFloat(lng)], {
+        radius: 3000, color: '#38bdf8', fillColor: '#38bdf8', fillOpacity: 0.12
+      }).addTo(map);
+      document.getElementById('status-log').innerText =
+        `Quadtree O(log N) 3km Scan: Inspected ${data.quadrants} quadrants, found ${data.matches.length} entities inside radius.`;
+    }
+
+    async function toggleBlockade(state) {
+      const [from, to] = document.getElementById('road-select').value.split(',');
+      await fetch(`/api/block?from=${from}&to=${to}&blocked=${state}`);
+      await refreshState();
+    }
+
+    async function resetSystem() {
+      if (quadCircle) map.removeLayer(quadCircle);
+      if (incidentMarker) map.removeLayer(incidentMarker);
+      await fetch('/api/reset');
+      await refreshState();
+    }
+
+    // Simulation Loop: advance dispatched units every 600ms
+    setInterval(async () => {
+      await fetch('/api/tick');
+      await refreshState();
+    }, 600);
+
+    refreshState();
+  </script>
+</body>
+</html>
+
+ b
